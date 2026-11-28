@@ -5,23 +5,27 @@
 import {
     cpSync,
     existsSync,
+    lstatSync,
     mkdirSync,
     readFileSync,
+    rmdirSync,
     rmSync,
     statSync,
+    symlinkSync,
+    unlinkSync,
     writeFileSync,
 } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import type { OperationResult, Scope, Target } from "../types.js";
 import { getTargetAdapter } from "../targets/index.js";
-import { loadManifest } from "../sources/awesome-copilot.js";
+import { isLocalSourceName, loadEffectiveManifest } from "../sources/local.js";
 import { hashAssetPath, hashString } from "./hash.js";
 import {
     computeAssetStatus,
     findSubscription,
     upsertSubscription,
 } from "./subscriptions.js";
-import { assertPathWithin } from "../utils/paths.js";
+import { assertPathWithin, backupsRoot } from "../utils/paths.js";
 
 export interface InstallOptions {
     target: Target;
@@ -30,10 +34,34 @@ export interface InstallOptions {
     force?: boolean;
     cwd?: string;
     home?: string;
+    source?: string;
+    link?: boolean;
+    backupRoot?: string;
+}
+
+function isSymlinkPath(targetPath: string): boolean {
+    try {
+        return lstatSync(targetPath).isSymbolicLink();
+    } catch {
+        return false;
+    }
+}
+
+function removeLinkOnly(linkPath: string): void {
+    if (process.platform === "win32") {
+        try {
+            rmdirSync(linkPath);
+            return;
+        } catch {
+            unlinkSync(linkPath);
+            return;
+        }
+    }
+    unlinkSync(linkPath);
 }
 
 /**
- * Installs a single asset from the local cache into the specified target and scope.
+ * Installs a single asset from the local cache or configured local source into the specified target and scope.
  */
 export function installAsset(
     assetId: string,
@@ -51,8 +79,16 @@ export function installAsset(
         };
     }
 
-    const { target, scope, dryRun = false, force = false, cwd, home } = options;
-    const manifest = loadManifest();
+    const {
+        target,
+        scope,
+        dryRun = false,
+        force = false,
+        cwd,
+        home,
+        source,
+    } = options;
+    const manifest = loadEffectiveManifest(source, home);
     const entry = manifest.find((m) => m.id === assetId);
 
     if (!entry) {
@@ -105,15 +141,32 @@ export function installAsset(
             scope,
             success: false,
             action: "skipped",
-            reason: `Asset type '${entry.type}' is not supported by target '${target}'.`,
+            reason: `Asset type '${entry.type}' is not supported by target '${target}' (${scope} scope).`,
         };
     }
 
     const baseDir = adapter.resolveBaseDir(scope, cwd, home);
-    assertPathWithin(targetPath, baseDir);
+    const isDir = statSync(entry.localPath).isDirectory();
+    const useLink =
+        isDir &&
+        entry.type === "skill" &&
+        (options.link ?? isLocalSourceName(entry.source));
+
+    try {
+        assertPathWithin(targetPath, baseDir, false, useLink);
+    } catch (err) {
+        return {
+            id: assetId,
+            target,
+            scope,
+            success: false,
+            action: "failed",
+            reason: (err as Error).message,
+        };
+    }
 
     const existing = findSubscription(entry.id, target, scope, targetPath);
-    if (existing && !force) {
+    if (existing && !force && existing.mode !== "link" && !useLink) {
         const status = computeAssetStatus(existing, manifest);
         if (status.locallyModified) {
             return {
@@ -127,8 +180,68 @@ export function installAsset(
         }
     }
 
-    const isDir = statSync(entry.localPath).isDirectory();
     const now = new Date().toISOString();
+
+    if (isDir && useLink) {
+        const linkPresent = isSymlinkPath(targetPath);
+        const realPresent = !linkPresent && existsSync(targetPath);
+
+        if (realPresent && !force) {
+            return {
+                id: assetId,
+                target,
+                scope,
+                success: false,
+                action: "skipped",
+                reason: `Existing directory detected at '${targetPath}'. Pass --force to back up and replace with a link.`,
+            };
+        }
+
+        if (!dryRun) {
+            if (realPresent) {
+                const stamp = now.replace(/[:.]/g, "-");
+                const backupDir = join(
+                    options.backupRoot ?? backupsRoot(),
+                    stamp,
+                    target,
+                    entry.id
+                );
+                mkdirSync(dirname(backupDir), { recursive: true });
+                cpSync(targetPath, backupDir, { recursive: true, force: true });
+                rmSync(targetPath, { recursive: true, force: true });
+            } else if (linkPresent) {
+                removeLinkOnly(targetPath);
+            }
+
+            mkdirSync(dirname(targetPath), { recursive: true });
+            const linkType = process.platform === "win32" ? "junction" : "dir";
+            symlinkSync(entry.localPath, targetPath, linkType);
+
+            upsertSubscription({
+                id: entry.id,
+                type: entry.type,
+                target,
+                scope,
+                installedPath: targetPath,
+                installedHash: entry.hash,
+                sourceHash: entry.hash,
+                installedAt: existing?.installedAt ?? now,
+                updatedAt: now,
+                mode: "link",
+                source: entry.source,
+            });
+        }
+
+        return {
+            id: entry.id,
+            target,
+            scope,
+            success: true,
+            action: existing ? "updated" : "installed",
+            adapted: false,
+            adaptations: [],
+        };
+    }
 
     if (isDir) {
         if (!existing && !force && existsSync(targetPath)) {
@@ -149,7 +262,9 @@ export function installAsset(
         }
 
         if (!dryRun) {
-            if (existsSync(targetPath)) {
+            if (isSymlinkPath(targetPath)) {
+                removeLinkOnly(targetPath);
+            } else if (existsSync(targetPath)) {
                 rmSync(targetPath, { recursive: true, force: true });
             }
             mkdirSync(dirname(targetPath), { recursive: true });
@@ -168,6 +283,8 @@ export function installAsset(
                 sourceHash: entry.hash,
                 installedAt: existing?.installedAt ?? now,
                 updatedAt: now,
+                mode: "copy",
+                source: entry.source,
             });
         }
 
@@ -227,6 +344,8 @@ export function installAsset(
             sourceHash: entry.hash,
             installedAt: existing?.installedAt ?? now,
             updatedAt: now,
+            mode: "copy",
+            source: entry.source,
         });
     }
 

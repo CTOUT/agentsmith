@@ -2,8 +2,15 @@
  * Asset removal lifecycle.
  */
 
-import { existsSync, readdirSync, rmSync, rmdirSync } from "node:fs";
-import { dirname, basename, resolve, sep } from "node:path";
+import {
+    existsSync,
+    lstatSync,
+    readdirSync,
+    rmdirSync,
+    rmSync,
+    unlinkSync,
+} from "node:fs";
+import { basename, dirname, resolve, sep } from "node:path";
 import type { OperationResult, Scope, Target } from "../types.js";
 import { getTargetAdapter } from "../targets/index.js";
 import { assertPathWithin } from "../utils/paths.js";
@@ -27,7 +34,13 @@ function inferRepoCwdFromSubscription(
             ? ".github"
             : target === "kiro"
               ? ".kiro"
-              : ".agents";
+              : target === "claude"
+                ? ".claude"
+                : target === "jan"
+                  ? ".jan"
+                  : target === "hermes"
+                    ? ".hermes"
+                    : ".agents";
     let current = resolve(subscription.installedPath);
     while (true) {
         const parent = dirname(current);
@@ -38,8 +51,30 @@ function inferRepoCwdFromSubscription(
     return undefined;
 }
 
+function isSymlinkPath(targetPath: string): boolean {
+    try {
+        return lstatSync(targetPath).isSymbolicLink();
+    } catch {
+        return false;
+    }
+}
+
+function removeLinkOnly(linkPath: string): void {
+    if (process.platform === "win32") {
+        try {
+            rmdirSync(linkPath);
+            return;
+        } catch {
+            unlinkSync(linkPath);
+            return;
+        }
+    }
+    unlinkSync(linkPath);
+}
+
 /**
  * Removes an installed asset and its subscription record.
+ * For linked skills, removes only the junction/symlink and never touches the source directory.
  */
 export function removeAsset(
     assetId: string,
@@ -79,7 +114,7 @@ export function removeAsset(
     const baseDir = adapter.resolveBaseDir(scope, inferredCwd, home);
 
     try {
-        assertPathWithin(subscription.installedPath, baseDir);
+        assertPathWithin(subscription.installedPath, baseDir, false, true);
     } catch (err) {
         return {
             id: assetId,
@@ -92,11 +127,17 @@ export function removeAsset(
     }
 
     if (!dryRun) {
-        if (existsSync(subscription.installedPath)) {
+        const isLink = isSymlinkPath(subscription.installedPath);
+        if (isLink) {
+            removeLinkOnly(subscription.installedPath);
+        } else if (existsSync(subscription.installedPath)) {
             rmSync(subscription.installedPath, {
                 recursive: true,
                 force: true,
             });
+        }
+
+        if (isLink || existsSync(dirname(subscription.installedPath))) {
             let parentDir = dirname(subscription.installedPath);
             const resolvedBase = resolve(baseDir);
             while (

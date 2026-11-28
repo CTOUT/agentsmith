@@ -227,7 +227,15 @@ describe("lifecycle: install, update, remove, subscriptions, detect, badges", ()
             }
         );
         expect(emptyTarget).toBe("antigravity");
-        expect(promptedChoices).toEqual(["vscode", "kiro", "antigravity"]);
+        expect(promptedChoices).toEqual([
+            "vscode",
+            "kiro",
+            "antigravity",
+            "claude",
+            "agents",
+            "jan",
+            "hermes",
+        ]);
 
         // Single detected target auto-selects without prompting
         mkdirSync(join(workDir, ".kiro"), { recursive: true });

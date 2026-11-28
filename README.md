@@ -27,7 +27,13 @@ No install required. Requires Node 24+.
 | ----------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | **VS Code** (Copilot harness) | `.github/agents/`, `.github/instructions/`, `.github/skills/` | `~/.copilot/agents/`, `~/.copilot/instructions/`, `~/.copilot/skills/` |
 | **Kiro**                      | `.kiro/agents/`, `.kiro/steering/`, `.kiro/skills/`           | `~/.kiro/agents/`, `~/.kiro/steering/`, `~/.kiro/skills/`              |
-| **Antigravity**               | `.agents/plugins/<name>/`                                     | `~/.gemini/config/plugins/<name>/`                                     |
+| **Antigravity**               | `.agents/`                                                    | `~/.gemini/config/plugins/<name>/`, `~/.gemini/config/rules/`          |
+| **Claude Code**               | `.claude/agents/`, `.claude/rules/`, `.claude/skills/`        | `~/.claude/agents/`, `~/.claude/rules/`, `~/.claude/skills/`           |
+| **Agents** (shared skills)    | `.agents/skills/`                                             | `~/.agents/skills/`                                                    |
+| **Jan AI**                    | _(user scope only)_                                           | `~/.jan/skills/`                                                       |
+| **Hermes Agent**              | _(user scope via config)_                                     | `~/.hermes/config.yaml` (`skills.external_dirs` & `skills.create_dir`) |
+
+> **Note on Antigravity & `agents`:** Antigravity reads both `~/.gemini/config/` and the shared `~/.agents/skills/` directory (also used by Gemini CLI and Codex). Avoid installing the same skill to both `antigravity` and `agents` at the same time.
 
 ## Commands
 
@@ -84,11 +90,27 @@ Three outcomes are possible:
 
 ### Frontmatter translation reference
 
-| VS Code (`applyTo`)  | Kiro (`inclusion`)                                     | Antigravity (`trigger`)              |
-| -------------------- | ------------------------------------------------------ | ------------------------------------ |
-| `applyTo: "**/*.ts"` | `inclusion: fileMatch` + `fileMatchPattern: "**/*.ts"` | `trigger: glob` + `globs: "**/*.ts"` |
-| `applyTo: "**"`      | `inclusion: always`                                    | `trigger: always_on`                 |
-| _(none)_             | `inclusion: always`                                    | `trigger: always_on`                 |
+| VS Code (`applyTo`)  | Kiro (`inclusion`)                                     | Antigravity (`trigger`)              | Claude (`paths`)     |
+| -------------------- | ------------------------------------------------------ | ------------------------------------ | -------------------- |
+| `applyTo: "**/*.ts"` | `inclusion: fileMatch` + `fileMatchPattern: "**/*.ts"` | `trigger: glob` + `globs: "**/*.ts"` | `paths: ["**/*.ts"]` |
+| `applyTo: "**"`      | `inclusion: always`                                    | `trigger: always_on`                 | _(omitted)_          |
+| _(none)_             | `inclusion: always`                                    | `trigger: always_on`                 | _(omitted)_          |
+
+## Local sources & link mode
+
+Point `agentsmith` at a local Knowledge repository using `--source <path>`, the `AGENTSMITH_KNOWLEDGE` environment variable, or `~/.agentsmith/config.json`:
+
+```json
+{
+  "sources": [
+    { "id": "knowledge", "type": "local", "path": "~/Repos/Knowledge" }
+  ]
+}
+```
+
+- **Vendor filtering:** Optional `knowledge.json` in the source root controls `vendor/<id>/` assets (`"enabled": "*"` or an array of IDs).
+- **Skill link mode:** Local skill directories default to `--link` (Windows directory junctions without admin rights, or POSIX symlinks on macOS/Linux). Pass `--no-link` to copy instead. `update` skips linked skills, and `remove` deletes only the link. Existing real directories are backed up to `~/.agentsmith/backups/` when `--force` is passed.
+- **Hermes integration:** Running `agentsmith install --source <path> --target hermes --scope user` safely adds `<path>/skills` to `skills.external_dirs` and sets `skills.create_dir` in `~/.hermes/config.yaml` (preserving existing keys/comments and creating a backup first).
 
 ## Cache and subscriptions
 

@@ -7,13 +7,29 @@ export type AssetType =
     "agent" | "instruction" | "skill" | "plugin" | "rule" | "workflow";
 
 /** Supported target environments. */
-export type Target = "vscode" | "kiro" | "antigravity";
+export type Target =
+    "vscode" | "kiro" | "antigravity" | "claude" | "agents" | "jan" | "hermes";
 
 /** Installation scope. */
 export type Scope = "repo" | "user";
 
+/** How an asset is installed into a target environment. */
+export type InstallMode = "copy" | "link" | "config";
+
 /** Portability outcome for a target adapter. */
 export type CompatibilityOutcome = "native" | "adapted" | "unsupported";
+
+/** Configuration for a local content repository source. */
+export interface LocalSourceConfig {
+    id: string;
+    type: "local";
+    path: string;
+}
+
+/** Top-level agentsmith configuration (~/.agentsmith/config.json). */
+export interface AgentsmithConfig {
+    sources?: LocalSourceConfig[];
+}
 
 /**
  * A canonical asset as returned by a source adapter.
@@ -25,7 +41,7 @@ export interface Asset {
     title: string;
     description: string;
     source: string;
-    /** Path to the asset on the local filesystem (within the cache). */
+    /** Path to the asset on the local filesystem (within the cache or local source). */
     localPath: string;
     /** Whether this is a directory (skills) or a single file. */
     isDirectory: boolean;
@@ -36,7 +52,7 @@ export interface Asset {
 }
 
 /**
- * Catalogue entry as stored in ~/.agentsmith/cache/catalogue.json.
+ * Catalogue entry as stored in ~/.agentsmith/catalogue.json.
  * Lightweight metadata for display in the picker — no content loaded.
  */
 export interface CatalogueEntry {
@@ -50,7 +66,7 @@ export interface CatalogueEntry {
 }
 
 /**
- * Manifest entry as stored in ~/.agentsmith/cache/manifest.json.
+ * Manifest entry as stored in ~/.agentsmith/manifest.json.
  * Tracks sync state across runs.
  */
 export interface ManifestEntry {
@@ -59,6 +75,7 @@ export interface ManifestEntry {
     localPath: string;
     hash: string;
     syncedAt: string; // ISO 8601
+    source?: string;
 }
 
 /**
@@ -70,7 +87,7 @@ export interface Subscription {
     type: AssetType;
     target: Target;
     scope: Scope;
-    /** Absolute path to the installed file or directory. */
+    /** Absolute path to the installed file, directory, or link. */
     installedPath: string;
     /** Hash of the content at install time — used to detect local edits. */
     installedHash: string;
@@ -78,6 +95,8 @@ export interface Subscription {
     sourceHash: string;
     installedAt: string; // ISO 8601
     updatedAt: string; // ISO 8601
+    mode?: InstallMode;
+    source?: string;
 }
 
 /**

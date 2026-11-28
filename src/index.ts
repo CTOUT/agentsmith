@@ -8,11 +8,14 @@
 export const VERSION = "0.1.0";
 
 export type {
+    AgentsmithConfig,
     Asset,
     AssetStatus,
     AssetType,
     CatalogueEntry,
     CompatibilityOutcome,
+    InstallMode,
+    LocalSourceConfig,
     ManifestEntry,
     OperationResult,
     Scope,
@@ -23,8 +26,11 @@ export type {
 export {
     assertPathWithin,
     awesomeCopilotRoot,
+    backupsRoot,
     cacheRoot,
     cataloguePath,
+    configPath,
+    expandHome,
     legacyCacheRoot,
     manifestPath,
     subscriptionsPath,
@@ -52,10 +58,23 @@ export {
     ensureAwesomeCopilotRepo,
     loadCatalogue,
     loadManifest,
+    parseAssetMetadata,
     scanAwesomeCopilotRepo,
+    stripAssetSuffix,
     syncAwesomeCopilot,
     validateSyncSafety,
 } from "./sources/awesome-copilot.js";
+
+export {
+    type KnowledgeManifest,
+    type KnowledgeVendorConfig,
+    isLocalSourceName,
+    loadConfig,
+    loadEffectiveCatalogue,
+    loadEffectiveManifest,
+    resolveLocalSources,
+    scanLocalSource,
+} from "./sources/local.js";
 
 export {
     type AdaptationResult,
@@ -70,6 +89,12 @@ export {
     TARGET_TERMINOLOGY,
     type TargetTerminology,
 } from "./targets/index.js";
+
+export {
+    type HermesConfigOptions,
+    type HermesConfigResult,
+    configureHermesForSource,
+} from "./targets/hermes.js";
 
 export { type InstallOptions, installAsset } from "./lifecycle/install.js";
 export {
@@ -97,7 +122,11 @@ export {
     VENDOR_PREFIXES,
 } from "./lifecycle/recommendations.js";
 
-export { detectTargets, resolveTarget } from "./cli/detect.js";
+export {
+    detectTargets,
+    detectUserTargets,
+    resolveTarget,
+} from "./cli/detect.js";
 export {
     centreAndPad,
     cleanDescription,

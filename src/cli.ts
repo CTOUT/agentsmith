@@ -5,16 +5,19 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve, sep } from "node:path";
 import type { Scope, Target } from "./types.js";
+import { syncAwesomeCopilot } from "./sources/awesome-copilot.js";
 import {
-    loadCatalogue,
-    syncAwesomeCopilot,
-} from "./sources/awesome-copilot.js";
+    loadEffectiveCatalogue,
+    resolveLocalSources,
+} from "./sources/local.js";
 import {
+    ALL_TARGETS,
     getTargetAdapter,
     isValidScope,
     isValidTarget,
     normaliseTargetAssetType,
 } from "./targets/index.js";
+import { configureHermesForSource } from "./targets/hermes.js";
 import { installAsset } from "./lifecycle/install.js";
 import { updateSubscribedAssets } from "./lifecycle/update.js";
 import { removeAsset } from "./lifecycle/remove.js";
@@ -41,11 +44,14 @@ const pkg = JSON.parse(
     version: string;
 };
 
+const TARGET_LIST_LABEL = ALL_TARGETS.join(", ");
+const TARGET_OPTION_DESC = ALL_TARGETS.join(" | ");
+
 function parseTargetOption(raw?: string): Target | undefined {
     if (!raw) return undefined;
     if (!isValidTarget(raw)) {
         console.error(
-            `Error: Invalid target '${raw}'. Expected one of: vscode, kiro, antigravity.`
+            `Error: Invalid target '${raw}'. Expected one of: ${TARGET_LIST_LABEL}.`
         );
         process.exit(1);
     }
@@ -87,7 +93,7 @@ const program = new Command();
 program
     .name("agentsmith")
     .description(
-        "Cross-environment agent asset manager — install, sync, and update agent skills, instructions, and agents across VS Code, Kiro, Antigravity, and more."
+        "Cross-environment agent asset manager — install, sync, and update agent skills, instructions, and agents across VS Code, Kiro, Antigravity, Claude, Agents, Jan, and Hermes."
     )
     .version(pkg.version, "-v, --version", "Output the current version");
 
@@ -134,11 +140,17 @@ program
 program
     .command("install [asset]")
     .description("Install an agent asset into the current environment")
-    .option(
-        "--target <target>",
-        "Target environment: vscode | kiro | antigravity"
-    )
+    .option("--target <target>", `Target environment: ${TARGET_OPTION_DESC}`)
     .option("--scope <scope>", "Installation scope: repo | user", "repo")
+    .option("--source <path>", "Path to a local Knowledge repository source")
+    .option(
+        "--link",
+        "Link skill directories via junction/symlink instead of copying"
+    )
+    .option(
+        "--no-link",
+        "Copy skill directories even when installing from a local source"
+    )
     .option(
         "-r, --recommended",
         "Install all recommended assets for this environment without prompting"
@@ -155,13 +167,18 @@ program
         "--dry-run",
         "Preview what would be installed without writing any files"
     )
-    .option("--force", "Overwrite locally modified files")
+    .option(
+        "--force",
+        "Overwrite locally modified files or replace existing directories"
+    )
     .action(
         async (
             assetArg: string | undefined,
             options: {
                 target?: string;
                 scope?: string;
+                source?: string;
+                link?: boolean;
                 recommended?: boolean;
                 search?: string;
                 type?: string;
@@ -172,7 +189,31 @@ program
             try {
                 const scope = parseScopeOption(options.scope);
                 const explicitTarget = parseTargetOption(options.target);
-                const catalogue = loadCatalogue();
+
+                if (explicitTarget === "hermes") {
+                    const localSources = resolveLocalSources(options.source);
+                    if (localSources.length === 0) {
+                        console.error(
+                            "Error: Target 'hermes' requires a local source. Pass --source <path>, set AGENTSMITH_KNOWLEDGE, or configure sources in ~/.agentsmith/config.json."
+                        );
+                        process.exit(1);
+                    }
+                    const prefix = options.dryRun ? "[dry-run] " : "";
+                    for (const src of localSources) {
+                        const res = configureHermesForSource(src.path, {
+                            dryRun: Boolean(options.dryRun),
+                        });
+                        const state = res.changed
+                            ? "configured"
+                            : "already configured";
+                        console.log(
+                            `${prefix}${state} hermes -> ${res.configPath} (skills: ${res.skillsDir})`
+                        );
+                    }
+                    return;
+                }
+
+                const catalogue = loadEffectiveCatalogue(options.source);
 
                 if (!assetArg && catalogue.length === 0) {
                     console.error(
@@ -186,6 +227,29 @@ program
                     process.cwd(),
                     promptSelectTarget
                 );
+
+                if (target === "hermes") {
+                    const localSources = resolveLocalSources(options.source);
+                    if (localSources.length === 0) {
+                        console.error(
+                            "Error: Target 'hermes' requires a local source. Pass --source <path>."
+                        );
+                        process.exit(1);
+                    }
+                    const prefix = options.dryRun ? "[dry-run] " : "";
+                    for (const src of localSources) {
+                        const res = configureHermesForSource(src.path, {
+                            dryRun: Boolean(options.dryRun),
+                        });
+                        const state = res.changed
+                            ? "configured"
+                            : "already configured";
+                        console.log(
+                            `${prefix}${state} hermes -> ${res.configPath} (skills: ${res.skillsDir})`
+                        );
+                    }
+                    return;
+                }
 
                 let typeFilter: import("./types.js").AssetType | undefined;
                 if (options.type) {
@@ -236,6 +300,7 @@ program
                     const statuses = listAssetStatuses({
                         target,
                         scope,
+                        source: options.source,
                     }).filter(
                         (s) =>
                             scope === "user" ||
@@ -269,6 +334,8 @@ program
                         scope,
                         dryRun: Boolean(options.dryRun),
                         force: Boolean(options.force),
+                        source: options.source,
+                        link: options.link,
                     });
 
                     if (res.success) {
@@ -306,12 +373,14 @@ program
     .description("Apply upstream updates to all subscribed assets")
     .option("--target <target>", "Limit to a specific target environment")
     .option("--scope <scope>", "Limit to a specific scope: repo | user")
+    .option("--source <path>", "Path to a local Knowledge repository source")
     .option("--dry-run", "Preview updates without writing any files")
     .option("--force", "Apply all updates without prompting")
     .action(
         (options: {
             target?: string;
             scope?: string;
+            source?: string;
             dryRun?: boolean;
             force?: boolean;
         }) => {
@@ -324,6 +393,7 @@ program
                 const results = updateSubscribedAssets({
                     target,
                     scope,
+                    source: options.source,
                     dryRun: Boolean(options.dryRun),
                     force: Boolean(options.force),
                 });
@@ -362,10 +432,7 @@ program
 program
     .command("remove [asset]")
     .description("Remove a subscribed asset from the current environment")
-    .option(
-        "--target <target>",
-        "Target environment: vscode | kiro | antigravity"
-    )
+    .option("--target <target>", `Target environment: ${TARGET_OPTION_DESC}`)
     .option("--scope <scope>", "Installation scope: repo | user", "repo")
     .option(
         "--dry-run",
@@ -450,20 +517,25 @@ program
     .description("List installed assets and their status")
     .option("--target <target>", "Filter by target environment")
     .option("--scope <scope>", "Filter by scope: repo | user")
-    .action((options: { target?: string; scope?: string }) => {
+    .option("--source <path>", "Path to a local Knowledge repository source")
+    .action((options: { target?: string; scope?: string; source?: string }) => {
         try {
             const target = parseTargetOption(options.target);
             const scope = options.scope
                 ? parseScopeOption(options.scope)
                 : undefined;
 
-            const statuses = listAssetStatuses({ target, scope });
+            const statuses = listAssetStatuses({
+                target,
+                scope,
+                source: options.source,
+            });
             if (statuses.length === 0) {
                 console.log("No installed assets found.");
                 return;
             }
 
-            const catalogue = loadCatalogue();
+            const catalogue = loadEffectiveCatalogue(options.source);
             const catById = new Map(catalogue.map((c) => [c.id, c]));
 
             for (const status of statuses) {

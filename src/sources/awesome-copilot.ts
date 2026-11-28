@@ -55,7 +55,7 @@ export interface SyncResult {
     legacyCacheDetected: boolean;
 }
 
-function stripAssetSuffix(filename: string): string {
+export function stripAssetSuffix(filename: string): string {
     return filename
         .replace(/\.instructions\.md$/i, "")
         .replace(/\.agent\.md$/i, "")
@@ -106,12 +106,13 @@ function extractHeadingAndSummary(body: string): {
     return { heading, summary };
 }
 
-function parseAssetMetadata(
+export function parseAssetMetadata(
     id: string,
     type: AssetType,
     localPath: string,
     isDirectory: boolean,
-    markdownContent: string
+    markdownContent: string,
+    sourceName: string = SOURCE_NAME
 ): Asset {
     const { attributes, body } = parseFrontmatter(markdownContent);
     const { heading, summary } = extractHeadingAndSummary(body);
@@ -158,7 +159,7 @@ function parseAssetMetadata(
         type,
         title,
         description,
-        source: SOURCE_NAME,
+        source: sourceName,
         localPath,
         isDirectory,
         hash,

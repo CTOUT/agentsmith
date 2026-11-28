@@ -14,6 +14,7 @@ export interface UpdateOptions {
     force?: boolean;
     cwd?: string;
     home?: string;
+    source?: string;
 }
 
 function inferRepoCwdFromSubscription(
@@ -25,7 +26,13 @@ function inferRepoCwdFromSubscription(
             ? ".github"
             : subscription.target === "kiro"
               ? ".kiro"
-              : ".agents";
+              : subscription.target === "claude"
+                ? ".claude"
+                : subscription.target === "jan"
+                  ? ".jan"
+                  : subscription.target === "hermes"
+                    ? ".hermes"
+                    : ".agents";
     let current = resolve(subscription.installedPath);
     while (true) {
         const parent = dirname(current);
@@ -47,11 +54,24 @@ export function updateSubscribedAssets(
     const statuses = listAssetStatuses({
         target: options.target,
         scope: options.scope,
+        source: options.source,
     });
     const results: OperationResult[] = [];
 
     for (const status of statuses) {
         const { subscription } = status;
+
+        if (subscription.mode === "link") {
+            results.push({
+                id: subscription.id,
+                target: subscription.target,
+                scope: subscription.scope,
+                success: true,
+                action: "skipped",
+                reason: "Linked to local source (always up to date).",
+            });
+            continue;
+        }
 
         if (status.locallyModified && !options.force) {
             results.push({
@@ -87,6 +107,7 @@ export function updateSubscribedAssets(
             force: options.force,
             cwd: subCwd,
             home: options.home,
+            source: options.source,
         });
 
         results.push({

@@ -1,12 +1,12 @@
 # agentsmith
 
-> Cross-environment agent asset manager — install, sync, and update agent skills, instructions, and agents across VS Code, Kiro, Antigravity, and more.
+> Cross-environment agent asset manager — install, link, sync, and update agent skills, instructions, and agents across VS Code, Kiro, Antigravity, Claude Code, shared `.agents`, Jan AI, and Hermes Agent.
 
 agentsmith is an open-source Node.js CLI (MIT licence) that helps developers discover, install,
-and lifecycle-manage agent assets from the awesome-copilot community catalogue across multiple
-AI development environments. It translates frontmatter conventions between environments
-(VS Code `applyTo`, Kiro `inclusion`, Antigravity `trigger`) and tracks installations with
-SHA-256 hash-based change detection to protect local edits.
+and lifecycle-manage agent assets from the awesome-copilot community catalogue and local Knowledge
+repositories across multiple AI development environments. It translates frontmatter conventions
+between environments (VS Code `applyTo`, Kiro `inclusion`, Antigravity `trigger`, Claude `paths`)
+and tracks installations with SHA-256 hash-based change detection and safe junction/symlink linking.
 
 ## Key pages
 
@@ -19,6 +19,7 @@ SHA-256 hash-based change detection to protect local edits.
 ```bash
 npx @ctout-uk/agentsmith sync
 npx @ctout-uk/agentsmith install
+npx @ctout-uk/agentsmith install --source ~/Repos/Knowledge --target claude --scope user
 ```
 
 ## Supported environments
@@ -26,10 +27,15 @@ npx @ctout-uk/agentsmith install
 - VS Code (GitHub Copilot harness) — `.github/` and `~/.copilot/`
 - Kiro — `.kiro/` and `~/.kiro/`
 - Antigravity — `.agents/` and `~/.gemini/config/`
+- Claude Code — `.claude/` and `~/.claude/`
+- Agents (shared Antigravity, Gemini CLI, Codex) — `.agents/skills/` and `~/.agents/skills/`
+- Jan AI — `~/.jan/skills/`
+- Hermes Agent — `~/.hermes/config.yaml` (`skills.external_dirs` & `skills.create_dir`)
 
-## Source
+## Sources
 
-Syncs from: https://github.com/github/awesome-copilot
+- Community catalogue: https://github.com/github/awesome-copilot
+- Local repositories via `--source <path>`, `AGENTSMITH_KNOWLEDGE`, or `~/.agentsmith/config.json`
 
 ## Predecessor
 

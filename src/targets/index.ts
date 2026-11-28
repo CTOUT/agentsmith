@@ -1,5 +1,5 @@
 /**
- * Target adapter registry for VS Code, Kiro, and Antigravity.
+ * Target adapter registry for VS Code, Kiro, Antigravity, Claude, Agents, Jan, and Hermes.
  */
 
 import type { AssetType, Scope, Target } from "../types.js";
@@ -19,6 +19,22 @@ import {
     resolveAntigravityBaseDir,
     resolveAntigravityTargetPath,
 } from "./antigravity.js";
+import {
+    adaptForClaude,
+    resolveClaudeBaseDir,
+    resolveClaudeTargetPath,
+} from "./claude.js";
+import {
+    adaptForAgents,
+    resolveAgentsBaseDir,
+    resolveAgentsTargetPath,
+} from "./agents.js";
+import { adaptForJan, resolveJanBaseDir, resolveJanTargetPath } from "./jan.js";
+import {
+    adaptForHermes,
+    resolveHermesBaseDir,
+    resolveHermesTargetPath,
+} from "./hermes.js";
 
 export type { AdaptationResult };
 
@@ -26,6 +42,10 @@ export const ALL_TARGETS: readonly Target[] = [
     "vscode",
     "kiro",
     "antigravity",
+    "claude",
+    "agents",
+    "jan",
+    "hermes",
 ] as const;
 
 export interface TargetAdapter {
@@ -60,10 +80,34 @@ const adapters: Record<Target, TargetAdapter> = {
         resolveTargetPath: resolveAntigravityTargetPath,
         adaptContent: adaptForAntigravity,
     },
+    claude: {
+        target: "claude",
+        resolveBaseDir: resolveClaudeBaseDir,
+        resolveTargetPath: resolveClaudeTargetPath,
+        adaptContent: adaptForClaude,
+    },
+    agents: {
+        target: "agents",
+        resolveBaseDir: resolveAgentsBaseDir,
+        resolveTargetPath: resolveAgentsTargetPath,
+        adaptContent: adaptForAgents,
+    },
+    jan: {
+        target: "jan",
+        resolveBaseDir: resolveJanBaseDir,
+        resolveTargetPath: resolveJanTargetPath,
+        adaptContent: adaptForJan,
+    },
+    hermes: {
+        target: "hermes",
+        resolveBaseDir: resolveHermesBaseDir,
+        resolveTargetPath: resolveHermesTargetPath,
+        adaptContent: adaptForHermes,
+    },
 };
 
 export function isValidTarget(value: string): value is Target {
-    return value === "vscode" || value === "kiro" || value === "antigravity";
+    return (ALL_TARGETS as readonly string[]).includes(value);
 }
 
 export function isValidScope(value: string): value is Scope {
@@ -74,6 +118,25 @@ export interface TargetTerminology {
     singular: Record<AssetType, string>;
     plural: Record<AssetType, string>;
 }
+
+const DEFAULT_SKILL_ONLY_TERMINOLOGY: TargetTerminology = {
+    singular: {
+        instruction: "instruction",
+        rule: "rule",
+        agent: "agent",
+        skill: "skill",
+        plugin: "plugin",
+        workflow: "workflow",
+    },
+    plural: {
+        instruction: "instructions",
+        rule: "rules",
+        agent: "agents",
+        skill: "skills",
+        plugin: "plugins",
+        workflow: "workflows",
+    },
+};
 
 export const TARGET_TERMINOLOGY: Record<Target, TargetTerminology> = {
     vscode: {
@@ -130,6 +193,27 @@ export const TARGET_TERMINOLOGY: Record<Target, TargetTerminology> = {
             workflow: "workflows",
         },
     },
+    claude: {
+        singular: {
+            instruction: "rule",
+            rule: "rule",
+            agent: "agent",
+            skill: "skill",
+            plugin: "plugin",
+            workflow: "workflow",
+        },
+        plural: {
+            instruction: "rules",
+            rule: "rules",
+            agent: "agents",
+            skill: "skills",
+            plugin: "plugins",
+            workflow: "workflows",
+        },
+    },
+    agents: DEFAULT_SKILL_ONLY_TERMINOLOGY,
+    jan: DEFAULT_SKILL_ONLY_TERMINOLOGY,
+    hermes: DEFAULT_SKILL_ONLY_TERMINOLOGY,
 };
 
 export function getTargetTypeLabel(type: AssetType, target: Target): string {

@@ -1,15 +1,16 @@
 /**
- * Auto-detect target environments from the current working directory.
+ * Auto-detect target environments from the current working directory and user home.
  */
 
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { ALL_TARGETS } from "../targets/index.js";
 import type { Target } from "../types.js";
 import { promptSelectTarget } from "./picker.js";
 
 /**
- * Detects active target environments in `cwd` by checking for `.github`, `.kiro`, and `.agents`/`.gemini`.
+ * Detects active target environments in `cwd` by checking for `.github`, `.kiro`, `.claude`, and `.agents`/`.gemini`.
  */
 export function detectTargets(
     cwd: string = process.cwd(),
@@ -26,10 +27,31 @@ export function detectTargets(
     if (existsSync(join(cwd, ".agents")) || existsSync(join(cwd, ".gemini"))) {
         detected.push("antigravity");
     }
+    if (existsSync(join(cwd, ".claude"))) {
+        detected.push("claude");
+    }
 
     if (detected.length === 0 && fallbackToDefault) {
         return ["vscode"];
     }
+
+    return detected;
+}
+
+/**
+ * Detects installed AI tool environments in the user's home directory.
+ */
+export function detectUserTargets(home: string = homedir()): Target[] {
+    const detected: Target[] = [];
+
+    if (existsSync(join(home, ".copilot"))) detected.push("vscode");
+    if (existsSync(join(home, ".kiro"))) detected.push("kiro");
+    if (existsSync(join(home, ".gemini", "config")))
+        detected.push("antigravity");
+    if (existsSync(join(home, ".claude"))) detected.push("claude");
+    if (existsSync(join(home, ".agents"))) detected.push("agents");
+    if (existsSync(join(home, ".jan"))) detected.push("jan");
+    if (existsSync(join(home, ".hermes"))) detected.push("hermes");
 
     return detected;
 }

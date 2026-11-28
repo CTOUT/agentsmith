@@ -23,6 +23,16 @@ export function awesomeCopilotRoot(): string {
     return join(cacheRoot(), "sources", "awesome-copilot");
 }
 
+/** Path to the agentsmith configuration JSON file. */
+export function configPath(): string {
+    return join(cacheRoot(), "config.json");
+}
+
+/** Root directory for backups created during --force overwrites or config edits. */
+export function backupsRoot(): string {
+    return join(cacheRoot(), "backups");
+}
+
 /** Path to the catalogue JSON file. */
 export function cataloguePath(): string {
     return join(cacheRoot(), "catalogue.json");
@@ -39,14 +49,27 @@ export function subscriptionsPath(): string {
 }
 
 /**
+ * Expands a leading `~` or `~/` (or `~\`) to the user's home directory.
+ */
+export function expandHome(rawPath: string, home: string = homedir()): string {
+    if (rawPath === "~") return home;
+    if (rawPath.startsWith("~/") || rawPath.startsWith("~\\")) {
+        return join(home, rawPath.slice(2));
+    }
+    return rawPath;
+}
+
+/**
  * Asserts that a target path resides strictly within an authorised base directory.
  * Guards against path traversal attacks (e.g. '../' or absolute path escaping).
  * Throws if the path escapes the base, equals the base (unless allowEqual), or traverses a symlink.
+ * When `allowLeafSymlink` is true, intermediate segments still reject symlinks, while the final leaf segment may be a symlink/junction.
  */
 export function assertPathWithin(
     targetPath: string,
     baseDir: string,
-    allowEqual = false
+    allowEqual = false,
+    allowLeafSymlink = false
 ): void {
     const resolvedTarget = resolve(targetPath);
     const resolvedBase = resolve(baseDir);
@@ -64,14 +87,15 @@ export function assertPathWithin(
 
     // Walk each path segment and reject symlinks / reparse points
     if (!isEqual) {
-        const segments = rel.split(sep);
+        const segments = rel.split(sep).filter((s) => s && s !== ".");
         let current = resolvedBase;
-        for (const segment of segments) {
-            if (!segment || segment === ".") continue;
+        for (let i = 0; i < segments.length; i++) {
+            const segment = segments[i];
+            const isLeaf = i === segments.length - 1;
             current = join(current, segment);
             try {
                 const stat = lstatSync(current);
-                if (stat.isSymbolicLink()) {
+                if (stat.isSymbolicLink() && !(allowLeafSymlink && isLeaf)) {
                     throw new Error(
                         `Security: path '${resolvedTarget}' traverses a symbolic link at '${current}'.`
                     );

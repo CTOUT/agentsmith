@@ -13,7 +13,7 @@ import type {
 } from "../types.js";
 import { cacheRoot, subscriptionsPath } from "../utils/paths.js";
 import { hashAssetPath } from "./hash.js";
-import { loadManifest } from "../sources/awesome-copilot.js";
+import { loadEffectiveManifest } from "../sources/local.js";
 
 function isSameOrWithinPath(
     installedPath: string,
@@ -121,9 +121,19 @@ export function removeSubscriptionRecord(
  */
 export function computeAssetStatus(
     subscription: Subscription,
-    manifest: ManifestEntry[] = loadManifest()
+    manifest: ManifestEntry[] = loadEffectiveManifest()
 ): AssetStatus {
     const exists = existsSync(subscription.installedPath);
+
+    if (subscription.mode === "link") {
+        return {
+            subscription,
+            exists,
+            locallyModified: false,
+            updateAvailable: false,
+        };
+    }
+
     let locallyModified = false;
 
     if (exists) {
@@ -155,9 +165,10 @@ export function computeAssetStatus(
 export function listAssetStatuses(filter?: {
     target?: Target;
     scope?: Scope;
+    source?: string;
 }): AssetStatus[] {
     const subscriptions = loadSubscriptions();
-    const manifest = loadManifest();
+    const manifest = loadEffectiveManifest(filter?.source);
 
     return subscriptions
         .filter((s) => {
