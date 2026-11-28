@@ -1,6 +1,6 @@
 # agentsmith
 
-A cross-environment agent asset manager. Install, sync, and update agent skills, instructions, and agents from the [awesome-copilot](https://github.com/github/awesome-copilot) catalogue into VS Code, Kiro, and Antigravity — with subscription tracking, hash-based change detection, dry-run, and local-edit protection.
+A cross-environment agent asset manager. Install, link, sync, and update agent skills, instructions, and agents from the [awesome-copilot](https://github.com/github/awesome-copilot) catalogue and local Knowledge repositories across VS Code, Kiro, Antigravity, Claude Code, shared `.agents`, Jan AI, and Hermes Agent — with subscription tracking, hash-based change detection, dry-run, and local-edit protection.
 
 > **Successor to [vscode-copilot-sync](https://github.com/CTOUT/vscode-copilot-sync)** — same lifecycle safety, now cross-environment and runtime-agnostic.
 
@@ -49,6 +49,10 @@ agentsmith install --recommended         # Install all recommended assets non-in
 agentsmith install --type instruction    # Filter picker by asset type
 agentsmith install --search "security"   # Filter picker by search term
 agentsmith install --dry-run             # Preview without writing
+
+agentsmith install --source ~/Repos/Knowledge --target claude --scope user
+agentsmith install my-skill --source ~/Repos/Knowledge --target jan --scope user --no-link
+agentsmith install --source ~/Repos/Knowledge --target hermes --scope user
 
 agentsmith update                        # Apply upstream updates to all subscriptions
 agentsmith update --target vscode        # Limit to a specific environment
@@ -118,6 +122,8 @@ Point `agentsmith` at a local Knowledge repository using `--source <path>`, the 
 ~/.agentsmith/
 ├── sources/
 │   └── awesome-copilot/    # Local git checkout (sparse)
+├── backups/                 # Timestamped backups from --force or Hermes edits
+├── config.json              # Optional local source definitions (e.g. Knowledge)
 ├── catalogue.json           # Metadata index for the picker
 ├── manifest.json            # Sync state (hashes, timestamps)
 └── subscriptions.json       # Installation records per target and scope
@@ -127,8 +133,10 @@ Point `agentsmith` at a local Knowledge repository using `--source <path>`, the 
 
 ## Security
 
-- Path traversal protection via `assertPathWithin` on every file write and removal operation
-- Only files recorded in `subscriptions.json` are removed — user-created files are never touched
+- Path traversal protection via `assertPathWithin` on every file write, link, and removal operation
+- Only files or links recorded in `subscriptions.json` are removed — user-created files are never touched
+- Removing a linked skill deletes only the junction/symlink, leaving the source repository untouched
+- Replacing pre-existing real directories with `--force` or editing `~/.hermes/config.yaml` writes a timestamped backup under `~/.agentsmith/backups/` first
 - Locally modified files are flagged `[~]` and skipped without `--force`
 - `--dry-run` is available on all write commands
 
