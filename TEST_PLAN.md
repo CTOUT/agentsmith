@@ -4,14 +4,15 @@ This document provides a self-contained PowerShell walkthrough to manually test 
 
 ## 1. Setup an Isolated Test Sandbox
 
-Run the following commands in PowerShell from the repository root (`d:\Repos\GitHub\CTOUT\agentsmith`):
+Run the following commands in PowerShell from the repository root (`agentsmith`):
 
 ```powershell
 # Ensure the latest build is ready
 npm run build
 
 # Point CLI path and isolate cache + test workspace in $env:TEMP
-$cli = "d:\Repos\GitHub\CTOUT\agentsmith\dist\cli.js"
+$repoRoot = (Get-Location).Path
+$cli = Join-Path $repoRoot "dist\cli.js"
 $testRoot = Join-Path $env:TEMP "agentsmith-human-test"
 Remove-Item -Recurse -Force $testRoot -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Path "$testRoot\workspace" | Out-Null
@@ -151,7 +152,7 @@ node $cli list
 When finished, return to the repository root and remove the temporary test environment:
 
 ```powershell
-Set-Location d:\Repos\GitHub\CTOUT\agentsmith
+Set-Location $repoRoot
 Remove-Item Env:\AGENTSMITH_HOME -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force $testRoot
 ```
